@@ -13,6 +13,11 @@ sys.path.append(str(Path(__file__).parent.parent.parent))
 
 from src.inference.predict import get_model, get_class_names, process_image, process_video
 from src.database.db import DetectionDB
+from src.inference.analytics import (
+    generate_heatmap, overlay_heatmap, extract_dominant_colors,
+    create_color_palette_image, analyze_logo_size, get_brand_colors,
+    analyze_color_similarity, rgb_to_hex, get_color_name
+)
 
 # Configuración de la página
 st.set_page_config(
@@ -248,6 +253,93 @@ if page == "📷 Subir Imagen":
                             )
                             st.success(f"✅ Guardado exitosamente (ID: {analysis_id})")
                             st.balloons()
+
+                        # --- ANÁLISIS AVANZADO ---
+                        st.markdown("---")
+                        st.markdown("## 🔬 Análisis Avanzado de Computer Vision")
+                        
+                        # Leer imagen original para analytics
+                        original_cv_image = cv2.imread(temp_path)
+                        
+                        # Tabs para diferentes análisis
+                        tab_heat, tab_color, tab_size = st.tabs(["🔥 Heatmap de Atención", "🎨 Análisis de Color", "📏 Análisis de Tamaño"])
+                        
+                        # 1. HEATMAP
+                        with tab_heat:
+                            st.markdown("### 🔥 Zonas de Mayor Atención")
+                            st.markdown("Mapa de calor basado en la confianza de las detecciones.")
+                            
+                            heatmap = generate_heatmap(result['detections'], original_cv_image.shape)
+                            overlay = overlay_heatmap(original_cv_image, heatmap, alpha=0.6)
+                            
+                            hm_col1, hm_col2 = st.columns(2)
+                            with hm_col1:
+                                st.image(cv2.cvtColor(overlay, cv2.COLOR_BGR2RGB), caption="Heatmap Overlay", use_container_width=True)
+                            with hm_col2:
+                                st.image(cv2.cvtColor(heatmap, cv2.COLOR_BGR2RGB), caption="Heatmap Puro (Jet Colormap)", use_container_width=True)
+
+                        # 2. ANÁLISIS DE COLOR
+                        with tab_color:
+                            st.markdown("### 🎨 Paleta de Colores por Marca")
+                            st.markdown("Colores dominantes extraídos de cada logo detectado.")
+                            
+                            brand_colors_ref = get_brand_colors()
+                            
+                            for i, det in enumerate(result['detections']):
+                                if det.get("cropped_image") is not None:
+                                    with st.container():
+                                        st.markdown(f"#### 🏷️ Detección {i+1}: {det['class_name'].upper()}")
+                                        c_col1, c_col2 = st.columns([1, 3])
+                                        
+                                        # Imagen del logo
+                                        with c_col1:
+                                            st.image(cv2.cvtColor(det["cropped_image"], cv2.COLOR_BGR2RGB), width=150)
+                                        
+                                        # Análisis de colores
+                                        with c_col2:
+                                            # Extraer colores
+                                            dominant_colors = extract_dominant_colors(det["cropped_image"], n_colors=5)
+                                            palette_img = create_color_palette_image(dominant_colors, width=500, height=50)
+                                            st.image(cv2.cvtColor(palette_img, cv2.COLOR_BGR2RGB), caption="Paleta de Colores Dominantes")
+                                            
+                                            # Mostrar códigos Hex y Nombres
+                                            cols_hex = st.columns(5)
+                                            for idx, color in enumerate(dominant_colors):
+                                                hex_code = rgb_to_hex(color)
+                                                color_name = get_color_name(color)
+                                                with cols_hex[idx]:
+                                                    st.color_picker(f"{color_name}", hex_code, key=f"cp_{i}_{idx}", disabled=True)
+                                            
+                                            # Similitud con marca (si existe referencia)
+                                            if det['class_name'].lower() in brand_colors_ref:
+                                                sim_score = analyze_color_similarity(dominant_colors, brand_colors_ref)
+                                                score = sim_score.get(det['class_name'].lower(), 0)
+                                                st.progress(score, text=f"🔍 Coincidencia con identidad visual corporativa: {score:.1%}")
+                                            else:
+                                                st.info(f"ℹ️ No hay referencia de colores corporativos para '{det['class_name']}'")
+                                    st.divider()
+
+                        # 3. ANÁLISIS DE TAMAÑO
+                        with tab_size:
+                            st.markdown("### 📏 Prominencia de Marca en Pantalla")
+                            
+                            for i, det in enumerate(result['detections']):
+                                size_analysis = analyze_logo_size(det['bbox'], original_cv_image.shape)
+                                
+                                with st.container():
+                                    st.markdown(f"#### 🏷️ Detección {i+1}: {det['class_name'].upper()}")
+                                    
+                                    sz_col1, sz_col2, sz_col3 = st.columns(3)
+                                    with sz_col1:
+                                        st.metric("Ocupación en Pantalla", f"{size_analysis['percentage_of_frame']:.2f}%")
+                                    with sz_col2:
+                                        st.metric("Categoría de Tamaño", size_analysis['size_category'])
+                                    with sz_col3:
+                                        st.metric("Prominencia Visual", size_analysis['prominence'])
+                                    
+                                    # Gráfico de gauge simple para tamaño
+                                    st.progress(min(size_analysis['percentage_of_frame'] / 50, 1.0), text=f"Impacto Visual: {size_analysis['percentage_of_frame']:.1f}% del frame")
+                                st.divider()
                     else:
                         st.warning("⚠️ No se detectaron marcas en la imagen")
                     
