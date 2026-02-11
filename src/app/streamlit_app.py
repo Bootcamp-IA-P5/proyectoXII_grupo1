@@ -8,7 +8,7 @@ from PIL import Image
 # Añadir el directorio raíz al path
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
-from src.inference.predict import get_model, get_class_names, process_image
+from src.inference.predict import get_model, get_class_names, process_image, process_video
 from src.database.db import DetectionDB
 
 # Configuración de la página
@@ -45,7 +45,7 @@ st.markdown("---")
 st.sidebar.title("Opciones")
 page = st.sidebar.radio(
     "Navegación",
-    ["Subir Imagen", "Ver Historial", "Estadísticas"]
+    ["Subir Imagen", "Subir Video", "Ver Historial", "Estadísticas"]
 )
 
 if page == "Subir Imagen":
@@ -74,7 +74,7 @@ if page == "Subir Imagen":
                 image.save(temp_path)
                 
                 try:
-                    class_names = get_class_names()
+                    class_names = get_class_names(model)
                     result = process_image(model, temp_path, class_names=class_names)
                     
                     # Mostrar resultados
@@ -132,6 +132,82 @@ if page == "Subir Imagen":
                         Path(temp_path).unlink()
         else:
             st.error("❌ El modelo no está disponible. Verifica que el archivo models/best.pt existe.")
+
+elif page == "Subir Video":
+    st.header("🎥 Subir y Analizar Video")
+    
+    uploaded_file = st.file_uploader(
+        "Selecciona un video",
+        type=['mp4', 'avi', 'mov', 'mkv'],
+        help="Sube un video para detectar logos de marcas"
+    )
+    
+    if uploaded_file is not None:
+        # Guardar video temporalmente
+        temp_path = f"temp_{uploaded_file.name}"
+        with open(temp_path, "wb") as f:
+            f.write(uploaded_file.getbuffer())
+        
+        # Mostrar video original
+        st.subheader("Video Original")
+        st.video(temp_path)
+        
+        if model is not None:
+            if st.button("▶️ Iniciar Análisis"):
+                with st.spinner("🔄 Procesando video... Esto puede tardar unos minutos."):
+                    try:
+                        class_names = get_class_names(model)
+                        # Procesar video
+                        output_path = f"output_{uploaded_file.name}"
+                        stats = process_video(model, temp_path, output_path=output_path, class_names=class_names)
+                        
+                        st.success("✅ Procesamiento completado")
+                        
+                        col1, col2 = st.columns(2)
+                        
+                        with col1:
+                            st.subheader("Video con Detecciones")
+                            # Convertir a formato compatible con navegador si es necesario (generalmente mp4 h264 funciona)
+                            # Nota: OpenCV puede generar archivos que no se reproducen en todos los navegadores.
+                            # Streamlit recomienda mp4 con codec H.264.
+                            st.video(output_path)
+                            
+                        with col2:
+                            st.subheader("📊 Estadísticas del Video")
+                            st.metric("Total Frames", stats["total_frames"])
+                            st.metric("Frames con Detección", stats["frames_with_detection"])
+                            st.metric("Tiempo Total (s)", f"{stats['total_time_seconds']:.2f}")
+                            st.metric("Porcentaje Detección", f"{stats['percentage']:.2f}%")
+                        
+                        # Botón para guardar en base de datos
+                        if st.button("💾 Guardar Estadísticas"):
+                            # Adaptar el resultado para guardar en DB
+                            # La DB espera 'num_detections' y 'detections' (lista)
+                            # Para video, guardaremos el resumen en metadata y num_detections como total_detections
+                            
+                            # Crear un objeto de resultado compatible con save_detection
+                            video_result = {
+                                "num_detections": stats["total_detections"],
+                                "image_path": output_path, # Usamos path del video
+                                "detections": [] # No guardamos cada detección individual por frame en la tabla principal para evitar explosión de datos
+                            }
+                            
+                            analysis_id = db.save_detection(
+                                uploaded_file.name,
+                                "video",
+                                video_result
+                            )
+                            st.success(f"✅ Estadísticas guardadas en base de datos (ID: {analysis_id})")
+                            
+                    except Exception as e:
+                        st.error(f"Error al procesar el video: {e}")
+                    finally:
+                        # Limpiar archivos temporales (opcional, cuidado con borrar el output si se quiere descargar)
+                        if Path(temp_path).exists():
+                            Path(temp_path).unlink()
+                            
+        else:
+            st.error("❌ El modelo no está disponible.")
 
 elif page == "Ver Historial":
     st.header("📚 Historial de Análisis")

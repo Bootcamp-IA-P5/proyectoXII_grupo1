@@ -62,20 +62,20 @@ def process_image(model, image_path, class_names=None, save_annotated=False):
                 label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2
             )
             
-            # Dibujar fondo para el texto
+            # Dibujar fondo para el texto (abajo)
             cv2.rectangle(
                 annotated_image,
-                (x1, y1 - text_height - baseline - 5),
-                (x1 + text_width, y1),
+                (x1, y2),
+                (x1 + text_width, y2 + text_height + baseline + 10),
                 (0, 0, 0),
                 -1
             )
             
-            # Dibujar texto
+            # Dibujar texto (abajo)
             cv2.putText(
                 annotated_image,
                 label,
-                (x1, y1 - baseline - 5),
+                (x1, y2 + text_height + 5),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.6,
                 (255, 255, 255),
@@ -136,7 +136,7 @@ def process_video(model, video_path, output_path=None, class_names=None):
     if output_path is None:
         output_path = str(Path(video_path).stem) + "_processed.mp4"
     
-    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+    fourcc = cv2.VideoWriter_fourcc(*'avc1')
     out = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
     
     # Contadores para estadísticas
@@ -191,20 +191,20 @@ def process_video(model, video_path, output_path=None, class_names=None):
                     label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2
                 )
                 
-                # Dibujar fondo para el texto (negro semitransparente)
+                # Dibujar fondo para el texto (abajo)
                 cv2.rectangle(
                     frame,
-                    (x1, y1 - text_height - baseline - 5),
-                    (x1 + text_width, y1),
+                    (x1, y2),
+                    (x1 + text_width, y2 + text_height + baseline + 10),
                     (0, 0, 0),
                     -1
                 )
                 
-                # Dibujar texto (blanco)
+                # Dibujar texto (abajo)
                 cv2.putText(
                     frame,
                     label,
-                    (x1, y1 - baseline - 5),
+                    (x1, y2 + text_height + 5),
                     cv2.FONT_HERSHEY_SIMPLEX,
                     0.6,
                     (255, 255, 255),
@@ -253,14 +253,16 @@ def get_model(model_path="models/best.pt"):
     """Carga el modelo YOLO"""
     return YOLO(model_path)
 
-def get_class_names():
+def get_class_names(model=None):
     """Obtiene los nombres de las clases"""
+    if model is not None and hasattr(model, 'names'):
+        return model.names
     return {0: "logo_cocacola"}
 
 def main():
     """Función principal para procesar imágenes"""
     model = get_model()
-    class_names = get_class_names()
+    class_names = get_class_names(model)
     
     # Procesar imagen de prueba
     image_path = "tests/test1.jpg"
