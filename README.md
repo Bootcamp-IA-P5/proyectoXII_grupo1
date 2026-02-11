@@ -142,7 +142,10 @@ La interfaz se abrirá automáticamente en `http://localhost:8501`
 1. Selecciona "Subir Imagen" en el menú lateral
 2. Carga una imagen (JPG, PNG, BMP)
 3. Visualiza las detecciones con bounding boxes
-4. Revisa las estadísticas de confianza
+4. **🔬 Análisis Avanzado de Computer Vision**:
+   - **🔥 Heatmap**: Visualiza las zonas de mayor atención/confianza
+   - **🎨 Análisis de Color**: Paleta de colores dominantes y coincidencia con branding
+   - **📏 Análisis de Tamaño**: Métricas de prominencia y ocupación en pantalla
 5. Guarda los resultados en la base de datos
 
 #### 🎥 Subir Video
