@@ -1,0 +1,8 @@
+path: /Users/barbara/Desktop/bootcamp IA/proyectoXII_grupo1/Pepsi-and-CocaCola-Images-1
+train: train/images
+val: train/images
+
+nc: 2
+names:
+  - coke
+  - pepsi

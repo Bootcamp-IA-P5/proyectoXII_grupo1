@@ -1,0 +1,6 @@
+path: /Users/barbara/Desktop/bootcamp IA/proyectoXII_grupo1/Coca-Pepsi-2
+train: train/images
+val: valid/images
+
+nc: 2
+names: ['coca-cola', 'pepsi']
