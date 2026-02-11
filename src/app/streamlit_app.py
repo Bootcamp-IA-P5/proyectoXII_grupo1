@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import cv2
 import numpy as np
+import pandas as pd
 from PIL import Image
 import plotly.graph_objects as go
 import plotly.express as px
@@ -440,6 +441,82 @@ elif page == "🎥 Subir Video":
                                 video_result
                             )
                             st.success(f"✅ Estadísticas guardadas (ID: {analysis_id})")
+
+                        # --- ANÁLISIS DETALLADO (NUEVO) ---
+                        if stats.get("detailed_detections"):
+                            st.markdown("---")
+                            st.markdown("## 📈 Análisis Detallado Frame a Frame")
+                            
+                            # Convertir a DataFrame
+                            df = pd.DataFrame(stats["detailed_detections"])
+                            
+                            if not df.empty:
+                                d_col1, d_col2 = st.columns([2, 1])
+                                
+                                with d_col1:
+                                    st.subheader("📊 Trayectoria 3D Espacio-Tiempo")
+                                    st.markdown("Visualiza cómo se mueven los logos en el tiempo.")
+                                    
+                                    # Gráfico 3D de trayectorias
+                                    fig_3d = px.scatter_3d(
+                                        df, 
+                                        x='center_x', 
+                                        y='center_y', 
+                                        z='time_sec',
+                                        color='class_name',
+                                        size='confidence',
+                                        hover_data=['track_id', 'quality_label'],
+                                        title='Trayectoria de Logos (X, Y, Tiempo)',
+                                        labels={'center_x': 'Posición X', 'center_y': 'Posición Y', 'time_sec': 'Tiempo (s)'}
+                                    )
+                                    # Invertir eje Y para que coincida con coordenadas de imagen (origen arriba-izq)
+                                    fig_3d.update_scenes(yaxis_autorange="reversed")
+                                    st.plotly_chart(fig_3d, use_container_width=True)
+                                
+                                with d_col2:
+                                    st.subheader("💎 Calidad de Detección")
+                                    
+                                    # KPIs de calidad
+                                    high_quality = len(df[df['quality_label'] == 'Alta'])
+                                    total_dets = len(df)
+                                    quality_ratio = high_quality / total_dets if total_dets > 0 else 0
+                                    
+                                    st.metric("💎 Índice de Alta Calidad", f"{quality_ratio:.1%}", 
+                                              help="Porcentaje de detecciones con alta confianza y buen tamaño.")
+                                    
+                                    st.markdown("#### Distribución de Calidad")
+                                    quality_counts = df['quality_label'].value_counts()
+                                    fig_quality = px.pie(
+                                        names=quality_counts.index, 
+                                        values=quality_counts.values,
+                                        color=quality_counts.index,
+                                        color_discrete_map={'Alta': '#00CC96', 'Media': '#AB63FA', 'Baja': '#EF553B'},
+                                        hole=0.4
+                                    )
+                                    fig_quality.update_layout(height=250, margin=dict(t=0, b=0, l=0, r=0))
+                                    st.plotly_chart(fig_quality, use_container_width=True)
+
+                            # Tabla de datos y Exportación
+                            st.markdown("### 📥 Exportar Datos")
+                            
+                            # Preprocesar DF para display (remover columnas complejas)
+                            df['center_x'] = df['center'].apply(lambda x: x[0])
+                            df['center_y'] = df['center'].apply(lambda x: x[1])
+                            display_df = df.drop(columns=['bbox', 'center'])
+                            
+                            st.dataframe(display_df.head(100), use_container_width=True, height=200)
+                            
+                            # Botones de descarga
+                            csv = display_df.to_csv(index=False).encode('utf-8')
+                            
+                            st.download_button(
+                                "📥 Descargar reporte completo (CSV)",
+                                csv,
+                                "reporte_detecciones.csv",
+                                "text/csv",
+                                key='download-csv'
+                            )
+
                             
                     except Exception as e:
                         st.error(f"❌ Error: {e}")

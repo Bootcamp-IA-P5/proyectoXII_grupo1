@@ -147,7 +147,8 @@ def process_video(model, video_path, output_path=None, class_names=None):
         "total_time_seconds": 0,
         "detection_time_seconds": 0,
         "percentage": 0,
-        "output_video": output_path
+        "output_video": output_path,
+        "detailed_detections": []  # Lista para guardar datos frame a frame
     }
     
     # Historial para dibujar estelas: {track_id: [(x, y), ...]}
@@ -161,19 +162,16 @@ def process_video(model, video_path, output_path=None, class_names=None):
             break
             
         stats["total_frames"] += 1
+        current_time_sec = stats["total_frames"] / fps
         
         # --- TRACKING ---
-        # persist=True mantiene los IDs entre frames
-        # tracker="botsort.yaml" es el algoritmo de tracking
         results = model.track(frame, persist=True, tracker="botsort.yaml", verbose=False)
         
         frame_has_detection = False
         
         if results[0].boxes:
-            # Obtener datos de las cajas
             boxes = results[0].boxes.xyxy.cpu().numpy()
             
-            # IDs de tracking (si existen)
             if results[0].boxes.id is not None:
                 track_ids = results[0].boxes.id.int().cpu().tolist()
             else:
@@ -189,15 +187,40 @@ def process_video(model, video_path, output_path=None, class_names=None):
                 stats["total_detections"] += 1
                 
                 x1, y1, x2, y2 = map(int, box)
+                w, h = x2 - x1, y2 - y1
+                center_x, center_y = (x1 + x2) / 2, (y1 + y2) / 2
                 
-                # Nombre de clase
+                # Calcular calidad (confianza * tamaño relativo * centralidad)
+                frame_area = width * height
+                detection_area = w * h
+                size_ratio = detection_area / frame_area
+                
+                # Penalización por estar en los bordes (opcional, simple por ahora)
+                quality_score = conf * (1 + size_ratio * 10) # Dar peso al tamaño
+                quality_label = "Alta" if quality_score > 0.6 else "Media" if quality_score > 0.4 else "Baja"
+                
                 if class_names:
                     class_name = class_names.get(int(cls_id), str(int(cls_id)))
                 else:
                     class_name = str(int(cls_id))
                 
+                # Guardar datos detallados
+                stats["detailed_detections"].append({
+                    "frame": stats["total_frames"],
+                    "time_sec": round(current_time_sec, 2),
+                    "track_id": track_id if track_id is not None else -1,
+                    "class_name": class_name,
+                    "confidence": round(float(conf), 4),
+                    "bbox": [x1, y1, x2, y2],
+                    "center": (int(center_x), int(center_y)),
+                    "size_ratio": round(size_ratio, 4),
+                    "quality_score": round(float(quality_score), 4),
+                    "quality_label": quality_label
+                })
+                
                 # --- DIBUJAR ESTELA (TRACKING) ---
                 if track_id is not None:
+
                     # Centro del bounding box
                     center = (float(x1 + x2) / 2, float(y1 + y2) / 2)
                     
