@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+ENV/
+env/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Data
+data/detections_cropped/*
+!data/detections_cropped/.gitkeep
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+temp_*
+*.tmp
+*.log
+
+# Model files (too large for git)
+# models/*.pt
+# !models/best.pt  # Uncomment if you want to track the model
+
+# Test files
+tests/test_video.mp4
+

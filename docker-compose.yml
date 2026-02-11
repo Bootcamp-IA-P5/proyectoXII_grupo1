@@ -1,0 +1,16 @@
+version: '3.8'
+
+services:
+  brand-detection:
+    build: .
+    container_name: brand-detection-app
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./models:/app/models
+      - ./data:/app/data
+      - ./tests:/app/tests
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+
