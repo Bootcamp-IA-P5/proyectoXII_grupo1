@@ -44,3 +44,10 @@ temp_*
 # Test files
 tests/test_video.mp4
 
+# Training runs (YOLO output)
+runs/
+
+# Downloaded datasets
+Pepsi-and-CocaCola-Images-*/
+Coca-Pepsi-*/
+
