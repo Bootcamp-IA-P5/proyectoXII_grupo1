@@ -23,7 +23,9 @@ st.set_page_config(
 def load_model():
     """Carga el modelo YOLO (cached para mejor rendimiento)"""
     try:
-        return get_model("models/best.pt")
+        model = get_model("models/best.pt")
+        # Mostrar info del modelo en sidebar
+        return model
     except Exception as e:
         st.error(f"Error al cargar el modelo: {e}")
         return None
@@ -43,6 +45,13 @@ st.markdown("---")
 
 # Sidebar con opciones
 st.sidebar.title("Opciones")
+
+# Mostrar info del modelo
+if model is not None:
+    class_names = get_class_names(model)
+    st.sidebar.success(f"✅ Modelo cargado")
+    st.sidebar.info(f"📊 Clases: {', '.join(class_names.values())}")
+
 page = st.sidebar.radio(
     "Navegación",
     ["Subir Imagen", "Subir Video", "Ver Historial", "Estadísticas"]

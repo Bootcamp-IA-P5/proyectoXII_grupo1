@@ -44,9 +44,38 @@ def main():
     )
     
     print("\n✅ Entrenamiento completado!")
-    print(f"📁 Modelo guardado en: runs/detect/coca_pepsi_model/weights/best.pt")
-    print("\n💡 Para usar el nuevo modelo, copia:")
-    print("   cp runs/detect/coca_pepsi_model/weights/best.pt models/best_multi.pt")
+    
+    # Buscar el modelo entrenado
+    best_model_path = Path("runs/detect/coca_pepsi_model2/weights/best.pt")
+    if not best_model_path.exists():
+        # Buscar en cualquier carpeta coca_pepsi_model*
+        possible_paths = list(Path("runs/detect").glob("coca_pepsi_model*/weights/best.pt"))
+        if possible_paths:
+            best_model_path = possible_paths[0]
+    
+    if best_model_path.exists():
+        print(f"📁 Modelo guardado en: {best_model_path}")
+        
+        # Copiar automáticamente a models/best.pt
+        import shutil
+        models_dir = Path("models")
+        models_dir.mkdir(exist_ok=True)
+        
+        # Hacer backup del modelo anterior
+        old_model = models_dir / "best.pt"
+        if old_model.exists():
+            backup_path = models_dir / "best_backup.pt"
+            shutil.copy(old_model, backup_path)
+            print(f"💾 Backup del modelo anterior: {backup_path}")
+        
+        # Copiar nuevo modelo
+        shutil.copy(best_model_path, old_model)
+        print(f"✅ Nuevo modelo copiado a: {old_model}")
+        print("\n🎉 ¡El modelo multi-marca está listo para usar!")
+        print("   Reinicia la app de Streamlit para usar el nuevo modelo.")
+    else:
+        print(f"⚠️  No se encontró el modelo en: {best_model_path}")
+        print("   Revisa la carpeta runs/detect/ manualmente")
 
 if __name__ == "__main__":
     main()
