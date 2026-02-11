@@ -23,7 +23,7 @@ def main():
     
     # Cargar modelo base YOLOv8 nano
     print("🔄 Cargando modelo YOLOv8n...")
-    model = YOLO("yolov8n.pt")
+    model = YOLO("models/pretrained/yolov8n.pt")
     
     # Entrenar
     print("🚀 Iniciando entrenamiento...")
