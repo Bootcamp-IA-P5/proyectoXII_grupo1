@@ -104,16 +104,17 @@ def process_image(model, image_path, class_names=None, save_annotated=False):
 
 def process_video(model, video_path, output_path=None, class_names=None):
     """
-    Procesa un video frame por frame, detecta marcas y guarda el video con anotaciones
+    Procesa un video frame por frame con TRACKING de objetos.
+    Dibuja estelas de movimiento y mantiene IDs consistentes.
     
     Args:
         model: Modelo YOLO entrenado
         video_path: Ruta al video de entrada
         output_path: Ruta donde guardar el video procesado (opcional)
-        class_names: Diccionario con nombres de clases {0: "logo_cocacola"}
+        class_names: Diccionario con nombres de clases
     
     Returns:
-        dict: Estadísticas de detección (tiempo total, tiempo con detección, porcentaje)
+        dict: Estadísticas de detección
     """
     # Abrir el video
     cap = cv2.VideoCapture(video_path)
@@ -121,7 +122,7 @@ def process_video(model, video_path, output_path=None, class_names=None):
     if not cap.isOpened():
         raise ValueError(f"No se pudo abrir el video: {video_path}")
     
-    # Obtener propiedades del video
+    # Obtener propiedades
     fps = int(cap.get(cv2.CAP_PROP_FPS))
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -130,122 +131,122 @@ def process_video(model, video_path, output_path=None, class_names=None):
     print(f"📹 Video: {Path(video_path).name}")
     print(f"   Resolución: {width}x{height}")
     print(f"   FPS: {fps}")
-    print(f"   Total frames: {total_frames}")
     
-    # Preparar video de salida si se especifica
+    # Salida
     if output_path is None:
         output_path = str(Path(video_path).stem) + "_processed.mp4"
     
     fourcc = cv2.VideoWriter_fourcc(*'avc1')
     out = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
     
-    # Contadores para estadísticas
-    frames_with_detection = 0
-    total_detections = 0
-    frame_count = 0
-    
-    print("\n🔄 Procesando video...")
-    
-    while cap.isOpened():
-        ret, frame = cap.read()
-        
-        if not ret:
-            break
-        
-        frame_count += 1
-        
-        # Realizar detección en el frame actual
-        results = model(frame, verbose=False)
-        
-        # Procesar resultados
-        detections_in_frame = 0
-        if len(results[0].boxes) > 0:
-            frames_with_detection += 1
-            detections_in_frame = len(results[0].boxes)
-            total_detections += detections_in_frame
-            
-            # Dibujar bounding boxes y etiquetas
-            for box in results[0].boxes:
-                # Obtener coordenadas del bounding box
-                x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
-                x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
-                
-                # Obtener confianza y clase
-                confidence = float(box.conf[0].cpu().numpy())
-                class_id = int(box.cls[0].cpu().numpy())
-                
-                # Obtener nombre de la clase
-                if class_names:
-                    class_name = class_names.get(class_id, f"Clase {class_id}")
-                else:
-                    class_name = f"Clase {class_id}"
-                
-                # Dibujar bounding box (verde)
-                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
-                
-                # Preparar texto con nombre y confianza
-                label = f"{class_name} {confidence:.2%}"
-                
-                # Calcular tamaño del texto para fondo
-                (text_width, text_height), baseline = cv2.getTextSize(
-                    label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2
-                )
-                
-                # Dibujar fondo para el texto (abajo)
-                cv2.rectangle(
-                    frame,
-                    (x1, y2),
-                    (x1 + text_width, y2 + text_height + baseline + 10),
-                    (0, 0, 0),
-                    -1
-                )
-                
-                # Dibujar texto (abajo)
-                cv2.putText(
-                    frame,
-                    label,
-                    (x1, y2 + text_height + 5),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.6,
-                    (255, 255, 255),
-                    2
-                )
-        
-        # Mostrar progreso cada 30 frames
-        if frame_count % 30 == 0:
-            progress = (frame_count / total_frames) * 100
-            print(f"   Progreso: {progress:.1f}% ({frame_count}/{total_frames} frames)")
-        
-        # Escribir frame procesado al video de salida
-        out.write(frame)
-    
-    # Liberar recursos
-    cap.release()
-    out.release()
-    
-    # Calcular estadísticas
-    total_time = total_frames / fps
-    detection_time = frames_with_detection / fps
-    percentage = (detection_time / total_time) * 100 if total_time > 0 else 0
-    
+    # Variables de estado
     stats = {
-        "total_frames": total_frames,
-        "frames_with_detection": frames_with_detection,
-        "total_detections": total_detections,
-        "total_time_seconds": total_time,
-        "detection_time_seconds": detection_time,
-        "percentage": percentage,
+        "total_frames": 0,
+        "frames_with_detection": 0,
+        "total_detections": 0,
+        "total_time_seconds": 0,
+        "detection_time_seconds": 0,
+        "percentage": 0,
         "output_video": output_path
     }
     
-    # Mostrar estadísticas
-    print("\n✅ Procesamiento completado!")
-    print(f"   Frames con detección: {frames_with_detection}/{total_frames}")
-    print(f"   Total detecciones: {total_detections}")
-    print(f"   Tiempo total: {total_time:.2f} segundos")
-    print(f"   Tiempo con detección: {detection_time:.2f} segundos")
-    print(f"   Porcentaje: {percentage:.2f}%")
-    print(f"   Video guardado en: {output_path}")
+    # Historial para dibujar estelas: {track_id: [(x, y), ...]}
+    track_history = {}
+    
+    print("\n🔄 Procesando video con Tracking...")
+    
+    while cap.isOpened():
+        success, frame = cap.read()
+        if not success:
+            break
+            
+        stats["total_frames"] += 1
+        
+        # --- TRACKING ---
+        # persist=True mantiene los IDs entre frames
+        # tracker="botsort.yaml" es el algoritmo de tracking
+        results = model.track(frame, persist=True, tracker="botsort.yaml", verbose=False)
+        
+        frame_has_detection = False
+        
+        if results[0].boxes:
+            # Obtener datos de las cajas
+            boxes = results[0].boxes.xyxy.cpu().numpy()
+            
+            # IDs de tracking (si existen)
+            if results[0].boxes.id is not None:
+                track_ids = results[0].boxes.id.int().cpu().tolist()
+            else:
+                track_ids = [None] * len(boxes)
+                
+            confs = results[0].boxes.conf.cpu().numpy()
+            cls_ids = results[0].boxes.cls.cpu().numpy()
+            
+            for box, track_id, conf, cls_id in zip(boxes, track_ids, confs, cls_ids):
+                if conf < 0.25: continue
+                
+                frame_has_detection = True
+                stats["total_detections"] += 1
+                
+                x1, y1, x2, y2 = map(int, box)
+                
+                # Nombre de clase
+                if class_names:
+                    class_name = class_names.get(int(cls_id), str(int(cls_id)))
+                else:
+                    class_name = str(int(cls_id))
+                
+                # --- DIBUJAR ESTELA (TRACKING) ---
+                if track_id is not None:
+                    # Centro del bounding box
+                    center = (float(x1 + x2) / 2, float(y1 + y2) / 2)
+                    
+                    # Inicializar historial
+                    if track_id not in track_history:
+                        track_history[track_id] = []
+                    
+                    # Añadir posición
+                    track_history[track_id].append(center)
+                    
+                    # Limitar longitud de la estela (30 frames)
+                    if len(track_history[track_id]) > 30:
+                        track_history[track_id].pop(0)
+                    
+                    # Dibujar línea
+                    points = np.hstack(track_history[track_id]).astype(np.int32).reshape((-1, 1, 2))
+                    # Color diferente según marca
+                    trail_color = (255, 100, 100) if 'coke' in class_name.lower() or 'coca' in class_name.lower() else (255, 200, 100)
+                    cv2.polylines(frame, [points], isClosed=False, color=trail_color, thickness=3)
+                
+                # Color Bounding Box
+                # Rojo para Coca-Cola, Azul para Pepsi (BGR)
+                color = (0, 0, 255) if 'coke' in class_name.lower() or 'coca' in class_name.lower() else (255, 100, 0)
+                cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
+                
+                # Etiqueta mejorada con ID
+                label = f"#{track_id} {class_name} {conf:.1f}" if track_id is not None else f"{class_name} {conf:.2f}"
+                
+                (text_width, text_height), baseline = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
+                cv2.rectangle(frame, (x1, y2), (x1 + text_width, y2 + text_height + 10), color, -1)
+                cv2.putText(frame, label, (x1, y2 + text_height + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+        
+        if frame_has_detection:
+            stats["frames_with_detection"] += 1
+            
+        # Progreso en consola
+        if stats["total_frames"] % 30 == 0:
+            print(f"   Frame {stats['total_frames']}/{total_frames}")
+            
+        out.write(frame)
+    
+    cap.release()
+    out.release()
+    
+    # Calcular estadísticas finales
+    if stats["total_frames"] > 0:
+        stats["total_time_seconds"] = stats["total_frames"] / fps
+        stats["detection_time_seconds"] = stats["frames_with_detection"] / fps
+        stats["percentage"] = (stats["detection_time_seconds"] / stats["total_time_seconds"]) * 100
     
     return stats
 
