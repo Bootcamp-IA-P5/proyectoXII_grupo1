@@ -4,6 +4,9 @@ import sys
 import cv2
 import numpy as np
 from PIL import Image
+import plotly.graph_objects as go
+import plotly.express as px
+from datetime import datetime
 
 # Añadir el directorio raíz al path
 sys.path.append(str(Path(__file__).parent.parent.parent))
@@ -13,10 +16,93 @@ from src.database.db import DetectionDB
 
 # Configuración de la página
 st.set_page_config(
-    page_title="Detección de Marcas",
+    page_title="Brand Detection System",
     page_icon="🎯",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
+
+# CSS personalizado para mejorar el diseño
+st.markdown("""
+<style>
+    /* Mejorar el header */
+    .main-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        padding: 2rem;
+        border-radius: 10px;
+        margin-bottom: 2rem;
+        text-align: center;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    }
+    
+    .main-header h1 {
+        color: white;
+        font-size: 2.5rem;
+        margin: 0;
+        font-weight: 700;
+    }
+    
+    .main-header p {
+        color: #f0f0f0;
+        font-size: 1.1rem;
+        margin-top: 0.5rem;
+    }
+    
+    /* Mejorar las métricas */
+    [data-testid="stMetricValue"] {
+        font-size: 2rem;
+        font-weight: 700;
+    }
+    
+    /* Mejorar los botones */
+    .stButton>button {
+        width: 100%;
+        border-radius: 8px;
+        height: 3rem;
+        font-weight: 600;
+        transition: all 0.3s ease;
+    }
+    
+    .stButton>button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+    
+    /* Mejorar los expanders */
+    .streamlit-expanderHeader {
+        background-color: rgba(255, 255, 255, 0.05);
+        border-radius: 8px;
+        font-weight: 600;
+    }
+    
+    /* Cards personalizadas */
+    .custom-card {
+        background-color: rgba(255, 255, 255, 0.05);
+        padding: 1.5rem;
+        border-radius: 10px;
+        border-left: 4px solid #667eea;
+        margin: 1rem 0;
+    }
+    
+    /* Sidebar styling */
+    [data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #1a1a2e 0%, #16213e 100%);
+    }
+    
+    /* Progress bar */
+    .stProgress > div > div > div > div {
+        background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# Header principal
+st.markdown("""
+<div class="main-header">
+    <h1>🎯 Brand Detection System</h1>
+    <p>Detección inteligente de marcas en imágenes y videos</p>
+</div>
+""", unsafe_allow_html=True)
 
 # Inicializar modelo y base de datos
 @st.cache_resource
@@ -24,10 +110,9 @@ def load_model():
     """Carga el modelo YOLO (cached para mejor rendimiento)"""
     try:
         model = get_model("models/best.pt")
-        # Mostrar info del modelo en sidebar
         return model
     except Exception as e:
-        st.error(f"Error al cargar el modelo: {e}")
+        st.error(f"❌ Error al cargar el modelo: {e}")
         return None
 
 @st.cache_resource
@@ -39,46 +124,66 @@ def get_db():
 model = load_model()
 db = get_db()
 
-# Título principal
-st.title("🎯 Sistema de Detección de Marcas")
-st.markdown("---")
-
 # Sidebar con opciones
-st.sidebar.title("Opciones")
+with st.sidebar:
+    st.markdown("### ⚙️ Panel de Control")
+    
+    # Mostrar info del modelo
+    if model is not None:
+        class_names = get_class_names(model)
+        st.success("✅ Modelo cargado correctamente")
+        
+        with st.expander("📊 Información del Modelo", expanded=True):
+            st.markdown(f"**Clases detectables:**")
+            for idx, name in class_names.items():
+                st.markdown(f"- 🏷️ {name.capitalize()}")
+    else:
+        st.error("❌ Modelo no disponible")
+    
+    st.markdown("---")
+    
+    # Navegación
+    st.markdown("### 🧭 Navegación")
+    page = st.radio(
+        "Selecciona una opción:",
+        ["📷 Subir Imagen", "🎥 Subir Video", "📚 Ver Historial", "📊 Estadísticas"],
+        label_visibility="collapsed"
+    )
+    
+    st.markdown("---")
+    
+    # Info adicional
+    with st.expander("ℹ️ Información"):
+        st.markdown("""
+        **Sistema de Detección de Marcas**
+        
+        - Detección en tiempo real
+        - Análisis de videos
+        - Estadísticas detalladas
+        - Almacenamiento en BD
+        """)
 
-# Mostrar info del modelo
-if model is not None:
-    class_names = get_class_names(model)
-    st.sidebar.success(f"✅ Modelo cargado")
-    st.sidebar.info(f"📊 Clases: {', '.join(class_names.values())}")
-
-page = st.sidebar.radio(
-    "Navegación",
-    ["Subir Imagen", "Subir Video", "Ver Historial", "Estadísticas"]
-)
-
-if page == "Subir Imagen":
-    st.header("📷 Subir y Analizar Imagen")
+# Contenido principal
+if page == "📷 Subir Imagen":
+    st.markdown("## 📷 Análisis de Imagen")
+    st.markdown("Sube una imagen para detectar logos de marcas")
     
     uploaded_file = st.file_uploader(
-        "Selecciona una imagen",
+        "Arrastra o selecciona una imagen",
         type=['jpg', 'jpeg', 'png', 'bmp'],
-        help="Sube una imagen para detectar logos de marcas"
+        help="Formatos soportados: JPG, PNG, BMP"
     )
     
     if uploaded_file is not None:
-        # Mostrar imagen original
-        col1, col2 = st.columns(2)
+        col1, col2 = st.columns(2, gap="large")
         
         with col1:
-            st.subheader("Imagen Original")
+            st.markdown("### 🖼️ Imagen Original")
             image = Image.open(uploaded_file)
             st.image(image, use_container_width=True)
         
         if model is not None:
-            # Procesar imagen
             with st.spinner("🔍 Analizando imagen..."):
-                # Guardar temporalmente
                 temp_path = f"temp_{uploaded_file.name}"
                 image.save(temp_path)
                 
@@ -86,119 +191,155 @@ if page == "Subir Imagen":
                     class_names = get_class_names(model)
                     result = process_image(model, temp_path, class_names=class_names)
                     
-                    # Mostrar resultados
                     with col2:
-                        st.subheader("Imagen con Detecciones")
+                        st.markdown("### 🎯 Imagen con Detecciones")
                         if result["annotated_image"] is not None:
-                            # Convertir BGR a RGB para mostrar
                             annotated_rgb = cv2.cvtColor(result["annotated_image"], cv2.COLOR_BGR2RGB)
                             st.image(annotated_rgb, use_container_width=True)
                         else:
-                            st.info("No se encontraron detecciones")
+                            st.info("ℹ️ No se encontraron detecciones")
                     
-                    # Mostrar información de detecciones
+                    # Resultados
                     st.markdown("---")
-                    st.subheader("📊 Resultados de la Detección")
+                    st.markdown("## 📊 Resultados del Análisis")
                     
                     if result["num_detections"] > 0:
-                        st.success(f"✅ Se encontraron {result['num_detections']} detección(es)")
+                        # Métricas principales
+                        metric_cols = st.columns(3)
+                        with metric_cols[0]:
+                            st.metric("🎯 Detecciones", result['num_detections'])
+                        with metric_cols[1]:
+                            avg_conf = np.mean([d['confidence'] for d in result['detections']])
+                            st.metric("📈 Confianza Media", f"{avg_conf:.1%}")
+                        with metric_cols[2]:
+                            unique_brands = len(set(d['class_name'] for d in result['detections']))
+                            st.metric("🏷️ Marcas Únicas", unique_brands)
                         
-                        # Mostrar cada detección
+                        st.markdown("---")
+                        
+                        # Detalles de cada detección
+                        st.markdown("### 🔍 Detalles de Detecciones")
                         for i, det in enumerate(result["detections"], 1):
-                            with st.expander(f"Detección {i}: {det['class_name']} - {det['confidence']:.2%}"):
-                                col_a, col_b = st.columns(2)
+                            with st.expander(f"🎯 Detección {i}: {det['class_name'].upper()} - {det['confidence']:.1%}", expanded=i==1):
+                                det_col1, det_col2 = st.columns([2, 1])
                                 
-                                with col_a:
-                                    st.write("**Información:**")
-                                    st.write(f"- Clase: {det['class_name']}")
-                                    st.write(f"- Confianza: {det['confidence']:.2%}")
-                                    st.write(f"- Bounding Box: {det['bbox']}")
+                                with det_col1:
+                                    st.markdown("**📋 Información:**")
+                                    st.markdown(f"- **Marca:** {det['class_name'].capitalize()}")
+                                    st.markdown(f"- **Confianza:** {det['confidence']:.2%}")
+                                    st.markdown(f"- **Coordenadas:** {det['bbox']}")
+                                    
+                                    # Progress bar de confianza
+                                    st.progress(det['confidence'])
                                 
-                                with col_b:
+                                with det_col2:
                                     if det.get("cropped_image") is not None:
-                                        st.write("**Imagen Recortada:**")
+                                        st.markdown("**🖼️ Recorte:**")
                                         cropped_rgb = cv2.cvtColor(det["cropped_image"], cv2.COLOR_BGR2RGB)
                                         st.image(cropped_rgb, use_container_width=True)
                         
-                        # Botón para guardar en base de datos
-                        if st.button("💾 Guardar en Base de Datos"):
+                        # Botón para guardar
+                        st.markdown("---")
+                        if st.button("💾 Guardar en Base de Datos", type="primary", use_container_width=True):
                             analysis_id = db.save_detection(
                                 uploaded_file.name,
                                 "image",
                                 result
                             )
-                            st.success(f"✅ Guardado en base de datos (ID: {analysis_id})")
+                            st.success(f"✅ Guardado exitosamente (ID: {analysis_id})")
                             st.balloons()
                     else:
                         st.warning("⚠️ No se detectaron marcas en la imagen")
                     
-                    # Limpiar archivo temporal
                     Path(temp_path).unlink()
                     
                 except Exception as e:
-                    st.error(f"Error al procesar la imagen: {e}")
+                    st.error(f"❌ Error al procesar: {e}")
                     if Path(temp_path).exists():
                         Path(temp_path).unlink()
         else:
-            st.error("❌ El modelo no está disponible. Verifica que el archivo models/best.pt existe.")
+            st.error("❌ Modelo no disponible")
 
-elif page == "Subir Video":
-    st.header("🎥 Subir y Analizar Video")
+elif page == "🎥 Subir Video":
+    st.markdown("## 🎥 Análisis de Video")
+    st.markdown("Sube un video para detectar logos de marcas frame por frame")
     
     uploaded_file = st.file_uploader(
-        "Selecciona un video",
+        "Arrastra o selecciona un video",
         type=['mp4', 'avi', 'mov', 'mkv'],
-        help="Sube un video para detectar logos de marcas"
+        help="Formatos soportados: MP4, AVI, MOV, MKV"
     )
     
     if uploaded_file is not None:
-        # Guardar video temporalmente
+        st.markdown("### 📹 Video Original")
         temp_path = f"temp_{uploaded_file.name}"
         with open(temp_path, "wb") as f:
             f.write(uploaded_file.getbuffer())
         
-        # Mostrar video original
-        st.subheader("Video Original")
         st.video(temp_path)
         
         if model is not None:
-            if st.button("▶️ Iniciar Análisis"):
-                with st.spinner("🔄 Procesando video... Esto puede tardar unos minutos."):
+            if st.button("▶️ Iniciar Análisis", type="primary", use_container_width=True):
+                progress_bar = st.progress(0)
+                status_text = st.empty()
+                
+                with st.spinner("🔄 Procesando video... Esto puede tardar varios minutos."):
                     try:
                         class_names = get_class_names(model)
-                        # Procesar video
                         output_path = f"output_{uploaded_file.name}"
                         stats = process_video(model, temp_path, output_path=output_path, class_names=class_names)
                         
-                        st.success("✅ Procesamiento completado")
+                        progress_bar.progress(100)
+                        status_text.success("✅ Procesamiento completado")
                         
-                        col1, col2 = st.columns(2)
+                        st.markdown("---")
+                        
+                        col1, col2 = st.columns(2, gap="large")
                         
                         with col1:
-                            st.subheader("Video con Detecciones")
-                            # Convertir a formato compatible con navegador si es necesario (generalmente mp4 h264 funciona)
-                            # Nota: OpenCV puede generar archivos que no se reproducen en todos los navegadores.
-                            # Streamlit recomienda mp4 con codec H.264.
+                            st.markdown("### 🎬 Video Procesado")
                             st.video(output_path)
-                            
-                        with col2:
-                            st.subheader("📊 Estadísticas del Video")
-                            st.metric("Total Frames", stats["total_frames"])
-                            st.metric("Frames con Detección", stats["frames_with_detection"])
-                            st.metric("Tiempo Total (s)", f"{stats['total_time_seconds']:.2f}")
-                            st.metric("Porcentaje Detección", f"{stats['percentage']:.2f}%")
                         
-                        # Botón para guardar en base de datos
-                        if st.button("💾 Guardar Estadísticas"):
-                            # Adaptar el resultado para guardar en DB
-                            # La DB espera 'num_detections' y 'detections' (lista)
-                            # Para video, guardaremos el resumen en metadata y num_detections como total_detections
+                        with col2:
+                            st.markdown("### 📊 Estadísticas del Análisis")
                             
-                            # Crear un objeto de resultado compatible con save_detection
+                            # Métricas
+                            st.metric("🎞️ Total Frames", f"{stats['total_frames']:,}")
+                            st.metric("🎯 Frames con Detección", f"{stats['frames_with_detection']:,}")
+                            st.metric("⏱️ Tiempo Total", f"{stats['total_time_seconds']:.2f}s")
+                            st.metric("📈 Porcentaje Detección", f"{stats['percentage']:.1f}%")
+                            
+                            # Gráfico de porcentaje
+                            fig = go.Figure(go.Indicator(
+                                mode = "gauge+number+delta",
+                                value = stats['percentage'],
+                                title = {'text': "Exposición de Marca"},
+                                delta = {'reference': 50},
+                                gauge = {
+                                    'axis': {'range': [None, 100]},
+                                    'bar': {'color': "#667eea"},
+                                    'steps': [
+                                        {'range': [0, 33], 'color': "lightgray"},
+                                        {'range': [33, 66], 'color': "gray"},
+                                        {'range': [66, 100], 'color': "darkgray"}
+                                    ],
+                                    'threshold': {
+                                        'line': {'color': "red", 'width': 4},
+                                        'thickness': 0.75,
+                                        'value': 90
+                                    }
+                                }
+                            ))
+                            fig.update_layout(height=300)
+                            st.plotly_chart(fig, use_container_width=True)
+                        
+                        # Guardar estadísticas
+                        st.markdown("---")
+                        if st.button("💾 Guardar Estadísticas", type="primary", use_container_width=True):
                             video_result = {
                                 "num_detections": stats["total_detections"],
-                                "image_path": output_path, # Usamos path del video
-                                "detections": [] # No guardamos cada detección individual por frame en la tabla principal para evitar explosión de datos
+                                "image_path": output_path,
+                                "detections": []
                             }
                             
                             analysis_id = db.save_detection(
@@ -206,71 +347,123 @@ elif page == "Subir Video":
                                 "video",
                                 video_result
                             )
-                            st.success(f"✅ Estadísticas guardadas en base de datos (ID: {analysis_id})")
+                            st.success(f"✅ Estadísticas guardadas (ID: {analysis_id})")
                             
                     except Exception as e:
-                        st.error(f"Error al procesar el video: {e}")
+                        st.error(f"❌ Error: {e}")
                     finally:
-                        # Limpiar archivos temporales (opcional, cuidado con borrar el output si se quiere descargar)
                         if Path(temp_path).exists():
                             Path(temp_path).unlink()
-                            
         else:
-            st.error("❌ El modelo no está disponible.")
+            st.error("❌ Modelo no disponible")
 
-elif page == "Ver Historial":
-    st.header("📚 Historial de Análisis")
+elif page == "📚 Ver Historial":
+    st.markdown("## 📚 Historial de Análisis")
     
     analyses = db.get_all_analyses()
     
     if analyses:
-        st.write(f"Total de análisis: {len(analyses)}")
+        st.info(f"📊 Total de análisis realizados: **{len(analyses)}**")
+        
+        # Filtros
+        filter_col1, filter_col2 = st.columns(2)
+        with filter_col1:
+            filter_type = st.selectbox("Filtrar por tipo:", ["Todos", "image", "video"])
+        
+        # Aplicar filtro
+        if filter_type != "Todos":
+            analyses = [a for a in analyses if a['file_type'] == filter_type]
+        
+        st.markdown("---")
         
         for analysis in analyses:
             with st.expander(
-                f"📄 {analysis['filename']} - "
+                f"{'📷' if analysis['file_type'] == 'image' else '🎥'} {analysis['filename']} - "
                 f"{analysis['num_detections']} detección(es) - "
                 f"{analysis['created_at']}"
             ):
-                st.write(f"**Tipo:** {analysis['file_type']}")
-                st.write(f"**Fecha:** {analysis['created_at']}")
+                info_col1, info_col2 = st.columns(2)
+                
+                with info_col1:
+                    st.markdown(f"**Tipo:** {analysis['file_type'].upper()}")
+                    st.markdown(f"**Fecha:** {analysis['created_at']}")
+                    st.markdown(f"**Detecciones:** {analysis['num_detections']}")
                 
                 detections = db.get_detections_by_analysis(analysis['id'])
                 
                 if detections:
-                    st.write("**Detecciones:**")
-                    for det in detections:
-                        col1, col2 = st.columns([3, 1])
-                        with col1:
-                            st.write(f"- {det['class_name']}: {det['confidence']:.2%}")
-                        with col2:
+                    with info_col2:
+                        st.markdown("**Marcas detectadas:**")
+                        for det in detections:
+                            st.markdown(f"- {det['class_name'].capitalize()}: {det['confidence']:.1%}")
+                    
+                    st.markdown("---")
+                    st.markdown("**🖼️ Imágenes Recortadas:**")
+                    
+                    img_cols = st.columns(min(len(detections), 4))
+                    for idx, det in enumerate(detections):
+                        with img_cols[idx % 4]:
                             if det.get('cropped_image_path') and Path(det['cropped_image_path']).exists():
                                 cropped_img = cv2.imread(det['cropped_image_path'])
                                 cropped_rgb = cv2.cvtColor(cropped_img, cv2.COLOR_BGR2RGB)
-                                st.image(cropped_rgb, width=100)
+                                st.image(cropped_rgb, caption=f"{det['class_name']} ({det['confidence']:.0%})", use_container_width=True)
     else:
-        st.info("No hay análisis guardados aún. Sube una imagen para comenzar.")
+        st.info("ℹ️ No hay análisis guardados. Sube una imagen o video para comenzar.")
 
-elif page == "Estadísticas":
-    st.header("📊 Estadísticas Generales")
+elif page == "📊 Estadísticas":
+    st.markdown("## 📊 Estadísticas Generales")
     
     stats = db.get_statistics()
     
-    col1, col2 = st.columns(2)
-    
-    with col1:
-        st.metric("Total de Análisis", stats["total_analyses"])
-    
-    with col2:
-        st.metric("Total de Detecciones", stats["total_detections"])
+    # Métricas principales
+    metric_cols = st.columns(2)
+    with metric_cols[0]:
+        st.metric("📁 Total de Análisis", stats["total_analyses"])
+    with metric_cols[1]:
+        st.metric("🎯 Total de Detecciones", stats["total_detections"])
     
     if stats["detections_by_class"]:
-        st.subheader("Detecciones por Marca")
+        st.markdown("---")
+        st.markdown("### 📈 Detecciones por Marca")
         
+        # Gráfico de barras
+        brands = [s['class_name'].capitalize() for s in stats["detections_by_class"]]
+        counts = [s['count'] for s in stats["detections_by_class"]]
+        confidences = [s['avg_confidence'] * 100 for s in stats["detections_by_class"]]
+        
+        fig = go.Figure(data=[
+            go.Bar(name='Cantidad', x=brands, y=counts, marker_color='#667eea'),
+            go.Bar(name='Confianza Promedio (%)', x=brands, y=confidences, marker_color='#764ba2')
+        ])
+        fig.update_layout(
+            barmode='group',
+            title="Comparativa de Detecciones",
+            xaxis_title="Marca",
+            yaxis_title="Valor",
+            height=400
+        )
+        st.plotly_chart(fig, use_container_width=True)
+        
+        # Detalles por marca
+        st.markdown("---")
         for class_stat in stats["detections_by_class"]:
-            st.write(f"**{class_stat['class_name']}**")
-            st.write(f"- Total: {class_stat['count']}")
-            st.write(f"- Confianza promedio: {class_stat['avg_confidence']:.2%}")
-            st.progress(float(class_stat['avg_confidence']))
-            st.markdown("---")
+            with st.expander(f"🏷️ {class_stat['class_name'].upper()}", expanded=True):
+                detail_col1, detail_col2 = st.columns(2)
+                
+                with detail_col1:
+                    st.metric("Total Detecciones", class_stat['count'])
+                
+                with detail_col2:
+                    st.metric("Confianza Promedio", f"{class_stat['avg_confidence']:.1%}")
+                
+                st.progress(float(class_stat['avg_confidence']))
+    else:
+        st.info("ℹ️ No hay estadísticas disponibles aún.")
 
+# Footer
+st.markdown("---")
+st.markdown("""
+<div style='text-align: center; color: #888; padding: 2rem 0;'>
+    <p>🎯 Brand Detection System | Powered by YOLOv8 & Streamlit</p>
+</div>
+""", unsafe_allow_html=True)
